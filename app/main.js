@@ -14,13 +14,22 @@ import * as screens from './ui/screens.js';
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 
+const applyStudy = (cfg, code) => {
+  const override = cfg.studies?.[String(code || '').trim().toLowerCase()];
+  return override ? mergeConfig(cfg, override) : cfg;
+};
+
 async function boot() {
   let config = baseConfig;
   if (DEBUG) config = mergeConfig(config, config.debug);
   if (params.get('backend') === 'local') config = mergeConfig(config, { backend: { type: 'local' } });
   if (params.get('api')) config = mergeConfig(config, { backend: { type: 'rest', url: params.get('api') } });
-  if (params.get('study')) config = mergeConfig(config, { backend: { studyCode: params.get('study') } }); // study link: hides the code field
+  if (params.get('study')) {
+  config = mergeConfig(config, { backend: { studyCode: params.get('study') } });
+  config = applyStudy(config, params.get('study'));
+    }
   if (DEBUG && params.get('sessionSec')) config = mergeConfig(config, { session: { durationSec: Number(params.get('sessionSec')) } });
+  if (DEBUG && params.get('maxLevels')) config = mergeConfig(config, { session: { maxLevels: Number(params.get('maxLevels')) } });
 
   const lang = config.languages.includes(params.get('lang')) ? params.get('lang') : config.language;
   const strings = (await import(`./i18n/${lang}.js`)).default;
@@ -44,6 +53,11 @@ async function boot() {
   let user = await backend.restore();
   if (!user) user = await screens.loginScreen({ strings, backend, language: lang, studyCodeRequired: backend.requiresStudyCode });
   ctx.user = user;
+  if (!params.get('study') && user.study) {
+  config = applyStudy(config, user.study);
+  if (DEBUG && params.get('maxLevels')) config = mergeConfig(config, { session: { maxLevels: Number(params.get('maxLevels')) } });
+  ctx.config = config;
+}
   let stage0 = Math.min(Math.max(Number(user.stage) || stages.first, stages.first), stages.last + 1);
   if (DEBUG && params.get('stage')) stage0 = Math.min(Math.max(Number(params.get('stage')), stages.first), stages.last); // preview a level
 
@@ -97,6 +111,7 @@ async function runSession(ctx, startStage) {
   let levelsPassed = 0;
   let trialsCompleted = 0;
   let seq = 0;
+  const maxLevels = Number(config.session.maxLevels) > 0 ? Number(config.session.maxLevels) : Infinity;
 
   // dragon collection for the current family of stages
   if (stage <= stages.last) {
@@ -107,7 +122,7 @@ async function runSession(ctx, startStage) {
     await screens.collection({ strings, dragons: dragons.list.filter((d) => familyStages.has(d.stage)), stage, part });
   }
 
-  while (!clock.expired && stage <= stages.last) {
+  while (!clock.expired && stage <= stages.last && levelsPassed < maxLevels) {
     const passed = await runLevel(ctx, { stage, pool, clock, record: (r) => { seq++; trialsCompleted++; queue.push({ ...r, sessionId, seq, userId: ctx.user.id, username: ctx.user.username }); } });
     if (passed) {
       stage++;
@@ -121,7 +136,10 @@ async function runSession(ctx, startStage) {
   await queue.flush();
   await flushPendingProgress(ctx);
   queue.stop();
-  const summary = { endedAt: new Date().toISOString(), stageEnd: stage, levelsPassed, trialsCompleted, endReason: stage > stages.last ? 'completed' : 'time' };
+  const summary = {
+    endedAt: new Date().toISOString(), stageEnd: stage, levelsPassed, trialsCompleted,
+    endReason: stage > stages.last ? 'completed' : levelsPassed >= maxLevels ? 'maxLevels' : 'time',
+  };
   try { await backend.endSession(sessionId, summary); } catch (e) { console.warn('endSession failed', e); }
   return { stage, levelsPassed };
 }

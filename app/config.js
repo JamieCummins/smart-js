@@ -28,6 +28,7 @@ export default {
   session: {
     durationSec: 1859,       // ~31 minutes, as in the original build
     endMidTrial: false,      // false: let the current trial finish when time runs out
+    maxLevels: null,         // maximum number of levels to complete in a session; null = no limit
   },
 
   trial: {
@@ -66,6 +67,10 @@ export default {
     batchSize: 5,            // trials per upload
     flushIntervalMs: 15000,
   },
+
+  studies: {
+  draak2026: { session: { maxLevels: 5 } },
+},
 
   // Overrides applied when the page is opened with ?debug
   debug: {
