@@ -52,6 +52,8 @@ Useful URLs while developing (see `app/config.js` for the full list):
 | `?debug&sessionSec=90` | shorter session |
 | `?backend=local` | ignore the configured server and keep everything in this browser |
 | `?api=https://...` | point at a different API server |
+| `?minutes=20` | Session length in minutes (5 to 90), overriding `session.durationSec`; use it to give schools different links |
+
 
 Tests:
 

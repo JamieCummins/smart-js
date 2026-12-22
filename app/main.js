@@ -19,6 +19,9 @@ const applyStudy = (cfg, code) => {
   return override ? mergeConfig(cfg, override) : cfg;
 };
 
+/** ?minutes=20 sets the session length (5 to 90 minutes), e.g. per school; it wins over study defaults. */
+const applyMinutes = (cfg) => { const m = Number(params.get('minutes')); return m >= 5 && m <= 90 ? mergeConfig(cfg, { session: { durationSec: Math.round(m * 60) } }) : cfg; };
+
 async function boot() {
   let config = baseConfig;
   if (DEBUG) config = mergeConfig(config, config.debug);
@@ -28,6 +31,7 @@ async function boot() {
   config = mergeConfig(config, { backend: { studyCode: params.get('study') } });
   config = applyStudy(config, params.get('study'));
     }
+  config = applyMinutes(config);
   if (DEBUG && params.get('sessionSec')) config = mergeConfig(config, { session: { durationSec: Number(params.get('sessionSec')) } });
   if (DEBUG && params.get('maxLevels')) config = mergeConfig(config, { session: { maxLevels: Number(params.get('maxLevels')) } });
 
@@ -55,6 +59,7 @@ async function boot() {
   ctx.user = user;
   if (!params.get('study') && user.study) {
   config = applyStudy(config, user.study);
+  config = applyMinutes(config);
   if (DEBUG && params.get('maxLevels')) config = mergeConfig(config, { session: { maxLevels: Number(params.get('maxLevels')) } });
   ctx.config = config;
 }
@@ -187,7 +192,7 @@ async function runLevel(ctx, { stage, pool, clock, record }) {
       stimuli: t.stimuli, row, question: `${t.question.word} ${t.question.left} ${t.question.rel} ${t.question.right}?`,
       correctResponse: t.correctResponse, response: r.response, correct: correct ? 1 : 0, rtMs: r.rtMs,
       usedHint: r.usedHint ? 1 : 0, timedOut: r.timedOut ? 1 : 0, tallyAfter: level.tally, levelEvent: event, positions: r.positions,
-      shownAt, clientTime: new Date().toISOString(), criterion: opts.criterion, testTrials: opts.testTrials,
+      shownAt, clientTime: new Date().toISOString(), criterion: opts.criterion, testTrials: opts.testTrials, sessionDurationSec: config.session.durationSec,
     });
     pool.next();
 
